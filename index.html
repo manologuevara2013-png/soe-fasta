@@ -75,6 +75,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .empty{text-align:center;padding:50px 20px;color:var(--text3)}
 .empty .emoji{font-size:60px;margin-bottom:12px}
 
+/* Pantalla sin acceso */
+.sin-acceso{background:white;border-radius:12px;padding:34px 28px;max-width:620px;margin:40px auto;
+  box-shadow:0 2px 10px rgba(0,0,0,0.07);text-align:center}
+.sin-acceso .emoji{font-size:54px;margin-bottom:14px}
+.sin-acceso h2{font-size:19px;color:var(--pri);margin-bottom:10px}
+.sin-acceso p{font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px}
+.sin-acceso .pasos{text-align:left;background:#f5f8fa;border-left:4px solid var(--pri);
+  border-radius:6px;padding:14px 16px;font-size:13px;color:var(--text);line-height:1.7;margin-bottom:18px}
+
 /* Login */
 #loginOverlay{position:fixed;inset:0;background:rgba(74,101,114,0.98);
   display:flex;align-items:center;justify-content:center;z-index:200}
@@ -100,7 +109,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .modal-head h3{font-size:15px;font-weight:700}
 .modal-close{background:none;border:none;color:white;font-size:18px;cursor:pointer;padding:0 6px}
 .modal-body{padding:18px;overflow-y:auto;flex:1}
-.modal-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.modal-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .form-row{margin-bottom:12px}
 .form-row label{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px}
 .form-row input,.form-row select,.form-row textarea{width:100%;padding:8px 10px;border:1px solid var(--border);
@@ -126,6 +135,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .entrada .desc{font-size:13px;color:var(--text);line-height:1.5;margin-bottom:6px}
 .entrada .acuerdos{background:#f0f9ff;padding:7px 10px;border-radius:5px;font-size:12px;color:var(--text);margin-top:6px;border-left:3px solid var(--blue)}
 .entrada .proxima{background:#fff8e6;padding:7px 10px;border-radius:5px;font-size:12px;color:var(--text);margin-top:6px;border-left:3px solid var(--yellow)}
+.entrada-acciones{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
 
 .adjuntos-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .adjunto-chip{background:#eef2f6;color:var(--text);padding:4px 10px;border-radius:12px;font-size:11px;
@@ -165,17 +175,34 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   </div>
 </nav>
 
+<!-- Pantalla para quien no es del equipo SOE -->
+<div class="container" id="sinAcceso" style="display:none">
+  <div class="sin-acceso">
+    <div class="emoji">🔒</div>
+    <h2>Esta app es del equipo SOE</h2>
+    <p>El legajo completo del SOE contiene datos sensibles de salud y de la vida familiar de los alumnos (Ley 25.326), por eso el acceso está reservado al equipo de psicopedagogía, Dirección y Coordinación.</p>
+    <div class="pasos">
+      <strong>Si sos docente titular, tu circuito es desde GEI:</strong><br>
+      1️⃣ Derivás al alumno al SOE desde la ficha del alumno en GEI.<br>
+      2️⃣ La psicopedagoga asignada, en acuerdo con Dirección, decide qué información del caso se te comparte.<br>
+      3️⃣ Seguís el caso desde tu tab <strong>📥 Mis casos SOE</strong> en GEI, donde ves lo autorizado y podés aportar tus observaciones de aula.
+    </div>
+    <button class="btn btn-pri" onclick="volverPlataforma()">🏠 Volver a la plataforma</button>
+    <button class="btn" onclick="cerrarSesion()">Salir</button>
+  </div>
+</div>
+
 <div class="container" id="main" style="display:none">
   <div class="conf-banner">
     <strong>🔒 Información confidencial — Ley 25.326</strong>
-    Los casos y adjuntos de SOE contienen datos sensibles. Compartir solo con quien corresponda del equipo profesional.
+    Los casos y adjuntos de SOE contienen datos sensibles. Los docentes solo ven las entradas que la psicopedagoga, en acuerdo con Dirección, marca como autorizadas para este caso.
   </div>
 
   <!-- Toolbar: filtros + nuevo caso -->
   <div class="toolbar">
     <label>Estado:</label>
     <select id="filtroEstado" onchange="renderCasos()">
-      <option value="solicitado">📥 Solicitudes pendientes <span id="badgeFiltroSolic"></span></option>
+      <option value="solicitado">📥 Solicitudes pendientes</option>
       <option value="activos" selected>Activos (abiertos + seguimiento)</option>
       <option value="todos">Todos</option>
       <option value="abierto">Abiertos</option>
@@ -217,6 +244,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 <script>
 // ========================================================
 // SOE — Servicio de Orientación Escolar · FASTA JP II
+// ========================================================
+// MODELO DE PERMISOS (definido por Dirección):
+// - Acceso a esta app: solo equipo SOE (psicopedagogas) + Admin/Dirección/Coord/Dev.
+// - El docente titular DERIVA al SOE y SIGUE el caso desde GEI, no desde acá.
+// - El docente solo ve las entradas que la psicopedagoga asignada, en acuerdo
+//   con Dirección, marca como "autorizada para el docente" (visible_para_docente).
+// - Edición del caso: Admin/Dir/Coord/Dev sobre cualquier caso; la psicopedagoga
+//   solo sobre los casos que tiene asignados. Estar en docentes_involucrados NO
+//   otorga permisos de edición.
 // ========================================================
 const SB_URL = "https://navsfrfgyyjxckmincmb.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5hdnNmcmZneXlqeGNrbWluY21iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg3MDg0ODAsImV4cCI6MjEwNDI4NDQ4MH0.IWCyH9HvskRRU6pG4e2_1BvQI84qPnSnBmiQBa_q45o";
@@ -262,21 +298,20 @@ function esAdminDirCoord(){ return usuarioActual && ['admin','direccion','coordi
 function soyPsicopedagoga(){ return misAsignaciones.some(a => a.tipo_asignacion === 'psicopedagoga'); }
 function soyEquipoSOE(){ return esAdminDirCoord() || soyPsicopedagoga(); }
 
-// Opción C — scope de edición en el equipo SOE.
+// Scope de edición dentro del equipo SOE.
 // Admin/Dir/Coord/Dev: editan cualquier caso.
-// Psicopedagoga: solo edita los casos que tiene asignados o donde fue involucrada.
+// Psicopedagoga: solo edita los casos que tiene asignados.
 // Las demás psicopedagogas pueden LEER el caso, no editar (transparencia + scope).
+// Estar en docentes_involucrados NO da permisos de edición: el docente aporta desde GEI.
 function puedoEditarCaso(caso){
   if(!caso) return false;
   if(esAdminDirCoord()) return true;
   const mail = (usuarioActual && usuarioActual.email) || '';
   if(soyPsicopedagoga() && caso.asignado_a && caso.asignado_a === mail) return true;
-  const inv = Array.isArray(caso.docentes_involucrados) ? caso.docentes_involucrados : [];
-  if(mail && inv.includes(mail)) return true;
   return false;
 }
 
-// Verdadero cuando una psicopedagoga mira un caso que no es suyo ni fue invitada
+// Verdadero cuando una psicopedagoga mira un caso que no tiene asignado
 function esModoLecturaEnCaso(caso){
   if(!caso) return false;
   if(esAdminDirCoord()) return false;
@@ -304,7 +339,11 @@ function nombrePsicopedagoga(email){
   const p = psicopedagogasDisponibles().find(x => x.email === email);
   return p ? p.nombre : email;
 }
-function soyTitularDe(grado){ return misAsignaciones.some(a => a.tipo_asignacion === 'titular' && gradoAUI(a.grado) === gradoAUI(grado)); }
+
+function nombreDocente(email){
+  const d = (todasAsignaciones || []).find(a => a.email === email);
+  return d ? (d.nombre_completo || email) : email;
+}
 
 // === LOGIN ===
 window.addEventListener('DOMContentLoaded', async () => {
@@ -333,12 +372,15 @@ async function cargarUsuario(authUser){
   try {
     const { data } = await sb.from('usuarios').select('id, email, nombre, rol').eq('id', authUser.id).single();
     usuarioActual = data || { id: authUser.id, email: authUser.email, nombre: authUser.email, rol: 'sin_rol' };
-    await cargarDatos();
+    await cargarDatosBase();
+    if(!soyEquipoSOE()){ mostrarSinAcceso(); return; }
+    await cargarCasos();
     mostrarApp();
   } catch(e){ mostrarError('Error cargando perfil: ' + e.message); }
 }
 
-async function cargarDatos(){
+// Carga asignaciones y alumnos (necesario para saber si es equipo SOE)
+async function cargarDatosBase(){
   const { data: asigs } = await sb.from('docente_asignaciones').select('id, email, nombre_completo, rol, tipo_asignacion, grado, materia');
   todasAsignaciones = asigs || [];
   misAsignaciones = todasAsignaciones.filter(a => a.email === usuarioActual.email);
@@ -346,7 +388,6 @@ async function cargarDatos(){
   alumnos = (als||[]).map(a => ({...a, grado: gradoAUI(a.grado)}));
   aMap = {};
   alumnos.forEach(a => aMap[a.id] = a);
-  await cargarCasos();
 }
 
 async function cargarCasos(){
@@ -355,16 +396,33 @@ async function cargarCasos(){
   casos = data || [];
 }
 
-function mostrarApp(){
+function mostrarSinAcceso(){
   document.getElementById('loginOverlay').style.display = 'none';
   document.getElementById('topNav').style.display = 'flex';
+  document.getElementById('main').style.display = 'none';
+  document.getElementById('sinAcceso').style.display = 'block';
+  document.getElementById('btnBandejaSolic').style.display = 'none';
+  document.getElementById('userLabel').textContent =
+    `${usuarioActual.nombre || usuarioActual.email} · ${etiquetaRol()}`;
+}
+
+function etiquetaRol(){
+  if(esAdminDirCoord()) return (usuarioActual.rol || '').toUpperCase();
+  if(soyPsicopedagoga()) return 'PSICOPEDAGOGA';
+  if(misAsignaciones.some(a => a.tipo_asignacion === 'titular')) return 'TITULAR';
+  if(misAsignaciones.some(a => a.tipo_asignacion === 'materia')) return 'DOCENTE DE MATERIA';
+  return (usuarioActual.rol || 'sin rol').toUpperCase();
+}
+
+function mostrarApp(){
+  document.getElementById('loginOverlay').style.display = 'none';
+  document.getElementById('sinAcceso').style.display = 'none';
+  document.getElementById('topNav').style.display = 'flex';
   document.getElementById('main').style.display = 'block';
-  const rolTxt = soyEquipoSOE() ? 'EQUIPO SOE' : soyTitularDe('cualquier') || misAsignaciones.some(a=>a.tipo_asignacion==='titular') ? 'TITULAR' : (usuarioActual.rol||'').toUpperCase();
-  document.getElementById('userLabel').textContent = `${usuarioActual.nombre || usuarioActual.email} · ${rolTxt}`;
-  // Botón nuevo caso solo para equipo SOE y titulares
-  const puedeCrear = soyEquipoSOE() || misAsignaciones.some(a => a.tipo_asignacion === 'titular');
-  document.getElementById('btnNuevoCaso').style.display = puedeCrear ? '' : 'none';
-  // Botón bandeja solicitudes solo para equipo SOE
+  document.getElementById('userLabel').textContent =
+    `${usuarioActual.nombre || usuarioActual.email} · ${etiquetaRol()}`;
+  // Nuevo caso: solo equipo SOE (el docente deriva desde GEI)
+  document.getElementById('btnNuevoCaso').style.display = soyEquipoSOE() ? '' : 'none';
   const btnBandeja = document.getElementById('btnBandejaSolic');
   if(btnBandeja) btnBandeja.style.display = soyEquipoSOE() ? '' : 'none';
   actualizarBadgeSolicitudes();
@@ -410,7 +468,6 @@ function renderCasos(){
   const prio = document.getElementById('filtroPrio').value;
   const busq = (document.getElementById('filtroBusqueda').value || '').toLowerCase().trim();
 
-  // Actualizar badge solicitudes
   actualizarBadgeSolicitudes();
 
   let lista = casos.slice();
@@ -422,8 +479,8 @@ function renderCasos(){
     lista = lista.filter(c => {
       const al = aMap[c.alumno_id];
       const nomAl = al ? al.nombre.toLowerCase() : '';
-      return c.titulo.toLowerCase().includes(busq)
-          || c.motivo_apertura.toLowerCase().includes(busq)
+      return (c.titulo||'').toLowerCase().includes(busq)
+          || (c.motivo_apertura||'').toLowerCase().includes(busq)
           || nomAl.includes(busq);
     });
   }
@@ -465,12 +522,8 @@ function renderCasos(){
 
 // === MODAL: NUEVO CASO ===
 function abrirModalNuevoCaso(){
-  // Alumnos visibles según rol
-  const alsVis = alumnos.filter(a => {
-    if(soyEquipoSOE()) return true;
-    if(soyTitularDe(a.grado)) return true;
-    return false;
-  }).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  if(!soyEquipoSOE()){ alert('⛔ Solo el equipo SOE abre casos desde esta app.'); return; }
+  const alsVis = alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
 
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal"><div class="modal-head"><h3>+ Nuevo caso SOE</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
@@ -507,7 +560,7 @@ function abrirModalNuevoCaso(){
         <label>Motivo de apertura *</label>
         <textarea id="ncMotivo" placeholder="Describí la situación que motiva la apertura del caso..."></textarea>
       </div>
-      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:7px 10px;border-radius:5px">💡 Al crear el caso podés agregar entradas con intervenciones, adjuntar documentos y hacer el seguimiento.</p>
+      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:7px 10px;border-radius:5px">💡 Al crear el caso podés agregar entradas con intervenciones, adjuntar documentos y decidir qué información se comparte con los docentes involucrados.</p>
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="this.closest('.modal-overlay').remove()">Cancelar</button>
@@ -556,16 +609,16 @@ async function abrirCaso(casoId){
 
   const puedeEditarEste = puedoEditarCaso(caso);
   const esLectura = esModoLecturaEnCaso(caso);
-  const puedeAgregar = puedeEditarEste || (al && soyTitularDe(al.grado));
+  const puedeAgregar = puedeEditarEste;
   const puedeCerrar = puedeEditarEste && caso.estado !== 'cerrado' && caso.estado !== 'solicitado';
   const puedeReabrir = puedeEditarEste && caso.estado === 'cerrado';
-  const puedeCambiarPrio = puedeEditarEste;
   const esSolicitud = caso.estado === 'solicitado';
   const puedeAceptarDescartar = puedeEditarEste && esSolicitud;
   const puedeGestionarDocentes = puedeEditarEste && !esSolicitud;
   const puedeReasignar = esAdminDirCoord();
   const docentesInv = Array.isArray(caso.docentes_involucrados) ? caso.docentes_involucrados : [];
   const psicoAsignada = caso.asignado_a ? nombrePsicopedagoga(caso.asignado_a) : null;
+  const visiblesCount = entradas.filter(e => e.visible_para_docente).length;
 
   let html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal big">
@@ -581,16 +634,16 @@ async function abrirCaso(casoId){
           <span class="chip ${prioInfo.cls}">${escH(prioInfo.label)}</span>
           <span class="chip ${estInfo.cls}">${escH(estInfo.label)}</span>
         </div>
-        <div style="font-size:11px;color:var(--text3)">Abierto: ${caso.fecha_apertura}${caso.fecha_cierre ? ' · Cerrado: ' + caso.fecha_cierre : ''}${caso.derivado_a ? ' · Derivado a: ' + escH(caso.derivado_a) : ''}</div>
+        <div style="font-size:11px;color:var(--text3)">Abierto: ${caso.fecha_apertura || '—'}${caso.fecha_cierre ? ' · Cerrado: ' + caso.fecha_cierre : ''}${caso.derivado_a ? ' · Derivado a: ' + escH(caso.derivado_a) : ''}</div>
       </div>
       <div class="modal-body">
         <div class="caso-detalle-section" style="border-bottom:none;padding-top:4px;padding-left:0;padding-right:0">
           ${esLectura ? `<div style="background:#eef2f7;border-left:4px solid #5a6b74;padding:10px 14px;border-radius:4px;margin-bottom:12px;font-size:12px;color:#334155;line-height:1.5">
-            <strong>📖 Modo lectura</strong> — este caso está asignado a <strong>${escH(psicoAsignada || 'otra psicopedagoga')}</strong>. Podés leerlo como miembro del equipo, pero no editarlo. Si tenés que intervenir, hablalo con Dirección para que te sume como docente involucrada o reasigne el caso.
+            <strong>📖 Modo lectura</strong> — este caso está asignado a <strong>${escH(psicoAsignada || 'otra psicopedagoga')}</strong>. Podés leerlo como miembro del equipo, pero no editarlo. Si tenés que intervenir, hablalo con Dirección para que reasigne el caso.
           </div>` : ''}
           ${esSolicitud ? `<div style="background:#fff3e6;border-left:4px solid #d97706;padding:10px 14px;border-radius:4px;margin-bottom:12px;font-size:12px;color:#92400e;line-height:1.5">
             <strong>📥 Solicitud pendiente de revisión</strong><br>
-            Un docente derivó este alumno al SOE. Decidí si abrir el caso formalmente o descartar la solicitud.
+            Un docente derivó este alumno al SOE desde GEI. Decidí si abrir el caso formalmente o descartar la solicitud.
           </div>` : ''}
           <h4>📝 Motivo de apertura${esSolicitud ? ' (descrito por el docente)' : ''}</h4>
           <div class="motivo-box">${escH(caso.motivo_apertura)}</div>
@@ -606,41 +659,43 @@ async function abrirCaso(casoId){
             }
             ${puedeReasignar ? `<button class="btn btn-sm" onclick="abrirModalReasignarPsico('${caso.id}')" style="background:#1d3a5f;color:#fff">🔄 ${psicoAsignada ? 'Reasignar' : 'Asignar'}</button>` : ''}
           </div>
-          <div style="font-size:11px;color:var(--text3);margin-bottom:12px">La psicopedagoga asignada es la responsable principal del caso. Solo ella, Dirección y los docentes involucrados pueden editar entradas y tomar acciones.</div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:12px">La psicopedagoga asignada es la responsable principal del caso: solo ella y Dirección/Coordinación pueden registrar intervenciones, tomar acciones y decidir qué se comparte con los docentes.</div>
         </div>
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
           <h4>👥 Docentes involucrados (${docentesInv.length})</h4>
-          <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Los docentes de esta lista pueden ver las entradas marcadas como "visibles para docente" y aportar observaciones al caso.</div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Estos docentes ven el caso desde su tab <strong>📥 Mis casos SOE</strong> en GEI, y únicamente las <strong>${visiblesCount}</strong> entrada${visiblesCount!==1?'s':''} autorizada${visiblesCount!==1?'s':''}. Pueden aportar sus observaciones de aula, no modificar el caso.</div>
           <div id="listaDocentesInv" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
             ${docentesInv.length ? docentesInv.map(em => {
-              const docAsig = todasAsignaciones.find(a => a.email === em);
-              const nombre = docAsig ? docAsig.nombre_completo : em;
-              return `<span class="chip chip-area-fd" style="padding:4px 10px;font-size:11px">👤 ${escH(nombre)}${puedeGestionarDocentes ? ` <span style="cursor:pointer;color:#a34434;margin-left:4px" onclick="quitarDocenteInvolucrado('${caso.id}','${em}')" title="Quitar">✕</span>` : ''}</span>`;
+              return `<span class="chip chip-area-fd" style="padding:4px 10px;font-size:11px">👤 ${escH(nombreDocente(em))}${puedeGestionarDocentes ? ` <span style="cursor:pointer;color:#a34434;margin-left:4px" onclick="quitarDocenteInvolucrado('${caso.id}','${escH(em)}')" title="Quitar">✕</span>` : ''}</span>`;
             }).join('') : '<span style="color:var(--text3);font-style:italic;font-size:12px">Ningún docente involucrado todavía.</span>'}
           </div>
-          ${puedeGestionarDocentes ? `<button class="btn btn-sm" onclick="abrirModalAgregarDocente('${caso.id}')">+ Agregar docente</button>` : ''}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${puedeGestionarDocentes ? `<button class="btn btn-sm" onclick="abrirModalAgregarDocente('${caso.id}')">+ Agregar docente</button>` : ''}
+            ${docentesInv.length ? `<button class="btn btn-sm" onclick="verComoDocente('${caso.id}')" title="Ver exactamente qué información del caso llega al docente">👁 Ver lo que ve el docente</button>` : ''}
+          </div>
         </div>
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
           <h4>🧵 Historial de intervenciones (${entradas.length})</h4>
-          ${entradas.length ? entradas.map(e => renderEntrada(e)).join('') : '<p style="color:var(--text3);font-style:italic;font-size:12px">Sin intervenciones registradas aún.</p>'}
+          ${entradas.length ? entradas.map(e => renderEntrada(e, caso.id, puedeEditarEste)).join('') : '<p style="color:var(--text3);font-style:italic;font-size:12px">Sin intervenciones registradas aún.</p>'}
           ${puedeAgregar ? `<button class="btn btn-pri btn-sm" onclick="abrirModalEntrada('${caso.id}')">+ Agregar intervención</button>` : ''}
         </div>
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0;border-bottom:none">
           <h4>📎 Adjuntos (${adjuntos.length})</h4>
           <div class="adjuntos-list">
-            ${adjuntos.map(a => `<span class="adjunto-chip" onclick="descargarAdjunto('${a.storage_path}','${escH(a.nombre_archivo)}')">📄 ${escH(a.nombre_archivo)}</span>`).join('')}
+            ${adjuntos.map(a => `<span class="adjunto-chip" onclick="descargarAdjunto('${escH(a.storage_path)}','${escH(a.nombre_archivo)}')">📄 ${escH(a.nombre_archivo)}</span>`).join('')}
             ${!adjuntos.length ? '<span style="color:var(--text3);font-style:italic;font-size:12px">Sin adjuntos.</span>' : ''}
           </div>
+          <div style="font-size:11px;color:var(--text3);margin-top:6px">Los adjuntos (informes externos, estudios, certificados) nunca se comparten con los docentes: quedan reservados al equipo SOE y Dirección.</div>
           ${puedeAgregar ? `<div style="margin-top:10px"><input type="file" id="fileAdj_${caso.id}" style="font-size:11px"> <button class="btn btn-sm" onclick="subirAdjunto('${caso.id}')">⬆ Subir adjunto</button></div>` : ''}
         </div>
       </div>
       <div class="modal-foot">
         ${puedeAceptarDescartar ? `<button class="btn btn-green btn-sm" onclick="aceptarSolicitud('${caso.id}')">✓ Aceptar (abrir caso)</button>` : ''}
         ${puedeAceptarDescartar ? `<button class="btn btn-red btn-sm" onclick="descartarSolicitud('${caso.id}')">✗ Descartar solicitud</button>` : ''}
-        ${puedeCambiarPrio && !esSolicitud ? `<button class="btn btn-sm" onclick="cambiarEstado('${caso.id}')">🔄 Cambiar estado/prioridad</button>` : ''}
+        ${puedeEditarEste && !esSolicitud ? `<button class="btn btn-sm" onclick="cambiarEstado('${caso.id}')">🔄 Cambiar estado/prioridad</button>` : ''}
         ${puedeCerrar ? `<button class="btn btn-red btn-sm" onclick="cerrarCaso('${caso.id}')">🔒 Cerrar caso</button>` : ''}
         ${puedeReabrir ? `<button class="btn btn-green btn-sm" onclick="reabrirCaso('${caso.id}')">🔓 Reabrir</button>` : ''}
         <button class="btn btn-sm" onclick="this.closest('.modal-overlay').remove()">Cerrar</button>
@@ -649,12 +704,16 @@ async function abrirCaso(casoId){
   document.body.insertAdjacentHTML('beforeend', html);
 }
 
-function renderEntrada(e){
+function renderEntrada(e, casoId, puedeEditar){
   const tipoInfo = TIPOS_ENTRADA[e.tipo] || {label:e.tipo, emoji:'📝'};
-  const badgeVisible = e.visible_para_docente
-    ? '<span style="background:#2e7d4a;color:#fff;font-size:10px;padding:2px 7px;border-radius:9px;font-weight:700;margin-left:6px">👁 visible al docente</span>'
+  const visible = !!e.visible_para_docente;
+  const badgeVisible = visible
+    ? '<span style="background:#2e7d4a;color:#fff;font-size:10px;padding:2px 7px;border-radius:9px;font-weight:700;margin-left:6px">👁 autorizada al docente</span>'
     : '<span style="background:#e9ecef;color:#495057;font-size:10px;padding:2px 7px;border-radius:9px;font-weight:700;margin-left:6px">🔒 privada SOE</span>';
-  return `<div class="entrada" style="border-left:3px solid ${e.visible_para_docente ? '#2e7d4a' : '#e9ecef'}">
+  const btnToggle = (puedeEditar && e.id)
+    ? `<button class="btn btn-xs" onclick="alternarVisibilidadEntrada('${e.id}','${casoId}',${visible ? 'false' : 'true'})">${visible ? '🔒 Quitar autorización' : '👁 Autorizar al docente'}</button>`
+    : '';
+  return `<div class="entrada" style="border-left:3px solid ${visible ? '#2e7d4a' : '#e9ecef'}">
     <div class="entrada-head">
       <span class="tipo">${tipoInfo.emoji} ${escH(tipoInfo.label)}${badgeVisible}</span>
       <span class="fecha">${e.fecha || '—'}</span>
@@ -663,11 +722,62 @@ function renderEntrada(e){
     <div class="desc">${escH(e.descripcion)}</div>
     ${e.acuerdos ? `<div class="acuerdos"><strong>📝 Acuerdos:</strong> ${escH(e.acuerdos)}</div>` : ''}
     ${e.proxima_accion ? `<div class="proxima"><strong>📅 Próxima acción:</strong> ${escH(e.proxima_accion)}${e.proxima_fecha ? ' · ' + e.proxima_fecha : ''}</div>` : ''}
+    ${btnToggle ? `<div class="entrada-acciones">${btnToggle}</div>` : ''}
   </div>`;
+}
+
+// Autorizar / desautorizar una entrada para los docentes involucrados
+async function alternarVisibilidadEntrada(entradaId, casoId, nuevoValor){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden cambiar qué se comparte.'); return; }
+  const txt = nuevoValor
+    ? '¿Autorizar que los docentes involucrados vean esta entrada?\n\nRecordá que esta decisión se toma en acuerdo con Dirección, caso por caso.'
+    : '¿Volver esta entrada a privada del equipo SOE?\n\nLos docentes involucrados dejarán de verla en GEI.';
+  if(!confirm(txt)) return;
+  try {
+    const { error } = await sb.from('casos_soe_entradas')
+      .update({ visible_para_docente: nuevoValor })
+      .eq('id', entradaId);
+    if(error){ alert('❌ ' + error.message); return; }
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
+    abrirCaso(casoId);
+  } catch(e){ alert('❌ ' + e.message); }
+}
+
+// Vista previa: exactamente lo que el docente involucrado ve en GEI
+async function verComoDocente(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!caso) return;
+  const al = aMap[caso.alumno_id];
+  const { data } = await sb.from('casos_soe_entradas')
+    .select('*').eq('caso_id', casoId).eq('visible_para_docente', true)
+    .order('fecha', {ascending:false});
+  const vis = data || [];
+  const docentesInv = Array.isArray(caso.docentes_involucrados) ? caso.docentes_involucrados : [];
+  const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
+    <div class="modal"><div class="modal-head"><h3>👁 Lo que ve el docente</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+    <div class="modal-body">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px">Vista del caso tal como les llega a ${docentesInv.length ? '<strong>' + docentesInv.map(em => escH(nombreDocente(em))).join(', ') + '</strong>' : 'los docentes involucrados'} en su tab 📥 Mis casos SOE de GEI.</p>
+      <div style="background:#f5f8fa;border-radius:8px;padding:12px;margin-bottom:12px">
+        <div style="font-size:14px;font-weight:700">${escH(caso.titulo)}</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:2px">👤 ${al ? escH(al.nombre) + ' · ' + escH(al.grado) : '—'}</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:6px">Estado: ${escH((ESTADOS[caso.estado]||{label:caso.estado}).label)}</div>
+      </div>
+      <h4 style="font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Entradas autorizadas (${vis.length})</h4>
+      ${vis.length ? vis.map(e => renderEntrada(e, casoId, false)).join('')
+        : '<p style="color:var(--text3);font-style:italic;font-size:12px">Todavía no autorizaste ninguna entrada: el docente ve el caso abierto, pero sin detalle de las intervenciones.</p>'}
+      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:8px 10px;border-radius:5px;margin-top:12px">Los adjuntos, el resto de las entradas y los datos de salud nunca se incluyen en esta vista.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-sm" onclick="this.closest('.modal-overlay').remove()">Cerrar</button>
+    </div></div></div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
 }
 
 // === MODAL: AGREGAR ENTRADA ===
 function abrirModalEntrada(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden registrar intervenciones en este caso.'); return; }
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal"><div class="modal-head"><h3>+ Nueva intervención</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
     <div class="modal-body">
@@ -708,9 +818,9 @@ function abrirModalEntrada(casoId){
       <div class="form-row" style="background:#f0f9ff;padding:10px 14px;border-radius:6px;border-left:3px solid #1a6ba3">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#1a6ba3">
           <input type="checkbox" id="neVisibleDocente">
-          <span>👁 Compartir esta entrada con los docentes involucrados del caso</span>
+          <span>👁 Autorizar esta entrada a los docentes involucrados</span>
         </label>
-        <div style="font-size:11px;color:var(--text3);margin-top:4px;padding-left:24px">Si la marcás, los docentes involucrados verán esta entrada en su tab "📥 Mis casos SOE" de GEI. Dejala desmarcada si es información confidencial del equipo SOE.</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:4px;padding-left:24px">Marcala solo si lo acordaste con Dirección para este caso. Lo que autorices se ve en el tab "📥 Mis casos SOE" de GEI. Por defecto queda privada del equipo SOE, y siempre podés cambiarlo después desde el historial del caso.</div>
       </div>
     </div>
     <div class="modal-foot">
@@ -721,6 +831,8 @@ function abrirModalEntrada(casoId){
 }
 
 async function guardarEntrada(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para registrar intervenciones en este caso.'); return; }
   const tipo = document.getElementById('neTipo').value;
   const fecha = document.getElementById('neFecha').value;
   const participantes = document.getElementById('neParticipantes').value.trim();
@@ -728,8 +840,9 @@ async function guardarEntrada(casoId){
   const acuerdos = document.getElementById('neAcuerdos').value.trim();
   const proxima_accion = document.getElementById('neProxAccion').value.trim();
   const proxima_fecha = document.getElementById('neProxFecha').value;
-  const visible_para_docente = !!document.getElementById('neVisibleDocente')?.checked;
+  const visible_para_docente = !!(document.getElementById('neVisibleDocente') && document.getElementById('neVisibleDocente').checked);
   if(!tipo || !fecha || !descripcion){ alert('Completá tipo, fecha y descripción.'); return; }
+  if(visible_para_docente && !confirm('Marcaste esta entrada como autorizada para los docentes involucrados.\n\n¿Está acordado con Dirección que esta información se comparta?')) return;
   try {
     const { error } = await sb.from('casos_soe_entradas').insert({
       caso_id: casoId, tipo, fecha, participantes: participantes||null,
@@ -740,15 +853,11 @@ async function guardarEntrada(casoId){
     });
     if(error){ alert('❌ ' + error.message); return; }
     // Si el caso estaba 'abierto', pasar a 'en_seguimiento'
-    const caso = casos.find(c => c.id === casoId);
     if(caso && caso.estado === 'abierto'){
       await sb.from('casos_soe').update({ estado: 'en_seguimiento', updated_at: new Date().toISOString() }).eq('id', casoId);
       caso.estado = 'en_seguimiento';
     }
-    document.querySelector('.modal-overlay').remove();
-    // Cerrar modal de caso y reabrir para refrescar
-    const modales = document.querySelectorAll('.modal-overlay');
-    modales.forEach(m => m.remove());
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     renderCasos();
     abrirCaso(casoId);
   } catch(e){ alert('❌ ' + e.message); }
@@ -756,6 +865,8 @@ async function guardarEntrada(casoId){
 
 // === ADJUNTOS ===
 async function subirAdjunto(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para subir adjuntos en este caso.'); return; }
   const input = document.getElementById('fileAdj_' + casoId);
   const file = input.files[0];
   if(!file){ alert('Elegí un archivo primero.'); return; }
@@ -773,8 +884,7 @@ async function subirAdjunto(casoId){
       subido_por: usuarioActual.id
     });
     if(insErr){ alert('❌ Error registrando adjunto: ' + insErr.message); return; }
-    const modales = document.querySelectorAll('.modal-overlay');
-    modales.forEach(m => m.remove());
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     abrirCaso(casoId);
   } catch(e){ alert('❌ ' + e.message); }
 }
@@ -793,19 +903,20 @@ async function descargarAdjunto(storagePath, nombreArchivo){
 function cambiarEstado(casoId){
   const caso = casos.find(c => c.id === casoId);
   if(!caso) return;
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para cambiar el estado de este caso.'); return; }
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal"><div class="modal-head"><h3>🔄 Cambiar estado/prioridad</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
     <div class="modal-body">
       <div class="form-grid">
         <div class="form-row">
           <label>Estado</label>
-          <select id="cePrio">
+          <select id="ceEstado">
             ${Object.entries(ESTADOS).map(([k,v])=>`<option value="${k}"${caso.estado===k?' selected':''}>${v.label}</option>`).join('')}
           </select>
         </div>
         <div class="form-row">
           <label>Prioridad</label>
-          <select id="cePrioRidad">
+          <select id="cePrioridad">
             ${Object.entries(PRIORIDADES).map(([k,v])=>`<option value="${k}"${caso.prioridad===k?' selected':''}>${v.emoji} ${v.label}</option>`).join('')}
           </select>
         </div>
@@ -823,24 +934,26 @@ function cambiarEstado(casoId){
 }
 
 async function guardarCambioEstado(casoId){
-  const estado = document.getElementById('cePrio').value;
-  const prioridad = document.getElementById('cePrioRidad').value;
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para cambiar este caso.'); return; }
+  const estado = document.getElementById('ceEstado').value;
+  const prioridad = document.getElementById('cePrioridad').value;
   const derivado_a = document.getElementById('ceDerivado').value.trim();
   try {
     const { error } = await sb.from('casos_soe').update({
       estado, prioridad, derivado_a: derivado_a||null, updated_at: new Date().toISOString()
     }).eq('id', casoId);
     if(error){ alert('❌ ' + error.message); return; }
-    const caso = casos.find(c => c.id === casoId);
     if(caso){ caso.estado=estado; caso.prioridad=prioridad; caso.derivado_a=derivado_a||null; }
-    const modales = document.querySelectorAll('.modal-overlay');
-    modales.forEach(m => m.remove());
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     renderCasos();
     abrirCaso(casoId);
   } catch(e){ alert('❌ ' + e.message); }
 }
 
 async function cerrarCaso(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para cerrar este caso.'); return; }
   const motivo = prompt('Motivo de cierre del caso (obligatorio):');
   if(!motivo || !motivo.trim()){ alert('Motivo obligatorio.'); return; }
   try {
@@ -849,15 +962,15 @@ async function cerrarCaso(casoId){
       motivo_cierre: motivo.trim(), cerrado_por: usuarioActual.id, updated_at: new Date().toISOString()
     }).eq('id', casoId);
     if(error){ alert('❌ ' + error.message); return; }
-    const caso = casos.find(c => c.id === casoId);
     if(caso){ caso.estado='cerrado'; caso.motivo_cierre=motivo.trim(); caso.fecha_cierre=new Date().toISOString().split('T')[0]; }
-    const modales = document.querySelectorAll('.modal-overlay');
-    modales.forEach(m => m.remove());
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     renderCasos();
   } catch(e){ alert('❌ ' + e.message); }
 }
 
 async function reabrirCaso(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para reabrir este caso.'); return; }
   if(!confirm('¿Reabrir este caso cerrado?')) return;
   try {
     const { error } = await sb.from('casos_soe').update({
@@ -865,10 +978,8 @@ async function reabrirCaso(casoId){
       cerrado_por: null, updated_at: new Date().toISOString()
     }).eq('id', casoId);
     if(error){ alert('❌ ' + error.message); return; }
-    const caso = casos.find(c => c.id === casoId);
     if(caso){ caso.estado='en_seguimiento'; caso.fecha_cierre=null; caso.motivo_cierre=null; }
-    const modales = document.querySelectorAll('.modal-overlay');
-    modales.forEach(m => m.remove());
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     renderCasos();
     abrirCaso(casoId);
   } catch(e){ alert('❌ ' + e.message); }
@@ -878,16 +989,15 @@ async function reabrirCaso(casoId){
 async function aceptarSolicitud(casoId){
   const caso = casos.find(c => c.id === casoId);
   if(!caso){ alert('Caso no encontrado.'); return; }
-  if(!puedoEditarCaso(caso) && !esAdminDirCoord()){ alert('⛔ Solo equipo SOE.'); return; }
+  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden aceptar esta solicitud.'); return; }
 
-  // Si el que acepta es psicopedagoga, el trigger ya la asignó al INSERT, nada que preguntar.
-  // Si es admin/dir/coord/dev y el caso no tiene asignado_a, abrir modal para elegir psicopedagoga.
+  // Si es admin/dir/coord/dev y el caso no tiene asignado_a, primero elegir psicopedagoga.
   if(esAdminDirCoord() && !caso.asignado_a){
     abrirModalAsignarAlAceptar(casoId);
     return;
   }
 
-  if(!confirm('¿Aceptar esta solicitud y abrir el caso formalmente?\n\nEl docente que la envió seguirá siendo parte de "docentes involucrados" y podrá ver las entradas que marques como visibles.')) return;
+  if(!confirm('¿Aceptar esta solicitud y abrir el caso formalmente?\n\nEl docente que la envió sigue siendo parte de "docentes involucrados" y verá únicamente las entradas que autorices.')) return;
   await _ejecutarAceptacion(casoId, null);
 }
 
@@ -918,7 +1028,6 @@ function abrirModalAsignarAlAceptar(casoId){
   if(!caso) return;
   const al = aMap[caso.alumno_id];
   const gradoAl = al ? al.grado : '';
-  // Marcamos las psicopedagogas que tienen este grado en su scope
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal"><div class="modal-head"><h3>✓ Aceptar solicitud — Asignar psicopedagoga</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
     <div class="modal-body">
@@ -949,7 +1058,7 @@ async function confirmarAceptacionConAsignacion(casoId){
 async function descartarSolicitud(casoId){
   const caso = casos.find(c => c.id === casoId);
   if(!caso){ alert('Caso no encontrado.'); return; }
-  if(!puedoEditarCaso(caso) && !esAdminDirCoord()){ alert('⛔ No tenés permiso para descartar este caso. Está asignado a otra psicopedagoga.'); return; }
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para descartar este caso. Está asignado a otra psicopedagoga.'); return; }
   const motivo = prompt('¿Por qué descartás esta solicitud?\n\nEjemplos: "Alumno ya en seguimiento", "No corresponde al SOE", "Situación resuelta en el aula"\n\nEl motivo se guarda en el caso y el docente que derivó lo verá.');
   if(!motivo || motivo.trim().length < 10){ alert('Necesitás un motivo de al menos 10 caracteres.'); return; }
   try {
@@ -961,7 +1070,6 @@ async function descartarSolicitud(casoId){
       updated_at: new Date().toISOString()
     }).eq('id', casoId);
     if(error){ alert('❌ ' + error.message); return; }
-    const caso = casos.find(c => c.id === casoId);
     if(caso){ caso.estado='cerrado'; caso.motivo_cierre='DESCARTADA: ' + motivo.trim(); caso.fecha_cierre=new Date().toISOString().slice(0,10); }
     document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     renderCasos();
@@ -972,7 +1080,7 @@ async function descartarSolicitud(casoId){
 function abrirModalAgregarDocente(casoId){
   const caso = casos.find(c => c.id === casoId);
   if(!caso){ alert('Caso no encontrado.'); return; }
-  if(!puedoEditarCaso(caso) && !esAdminDirCoord()){ alert('⛔ No tenés permiso para agregar docentes a este caso (está asignado a otra psicopedagoga).'); return; }
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para agregar docentes a este caso (está asignado a otra psicopedagoga).'); return; }
   const al = aMap[caso.alumno_id];
   const gradoAl = al ? al.grado : '';
   // Docentes del grado del alumno (titulares + materia)
@@ -980,7 +1088,6 @@ function abrirModalAgregarDocente(casoId){
     ['titular','materia'].includes(a.tipo_asignacion) &&
     gradoAUI(a.grado) === gradoAl
   );
-  // Eliminar duplicados por email
   const yaInvolucrados = caso.docentes_involucrados || [];
   const docsUnicos = [];
   const emailsVistos = new Set();
@@ -994,7 +1101,7 @@ function abrirModalAgregarDocente(casoId){
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal"><div class="modal-head"><h3>+ Agregar docente involucrado</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
     <div class="modal-body">
-      <p style="font-size:12px;color:var(--text2);margin-bottom:10px">Docentes de ${escH(gradoAl)} (alumno: ${al ? escH(al.nombre) : '—'}). El docente seleccionado podrá ver las entradas marcadas como "visibles al docente" y aportar observaciones.</p>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:10px">Docentes de ${escH(gradoAl)} (alumno: ${al ? escH(al.nombre) : '—'}). El docente seleccionado verá el caso en GEI con las entradas que autorices, y podrá aportar observaciones de aula.</p>
       ${docsUnicos.length === 0 ? '<p style="color:var(--text3);font-style:italic">No hay más docentes del grado para agregar (o ya están todos involucrados).</p>' : `
         <div class="form-row">
           <label>Docente *</label>
@@ -1017,6 +1124,7 @@ async function agregarDocenteInvolucrado(casoId){
   if(!email){ alert('Elegí un docente.'); return; }
   const caso = casos.find(c => c.id === casoId);
   if(!caso) return;
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para modificar este caso.'); return; }
   const nuevoArr = Array.from(new Set([...(caso.docentes_involucrados || []), email]));
   try {
     const { error } = await sb.from('casos_soe').update({
@@ -1066,6 +1174,7 @@ function abrirModalReasignarPsico(casoId){
 }
 
 async function confirmarReasignacion(casoId){
+  if(!esAdminDirCoord()){ alert('⛔ Solo Dirección/Coord/Admin pueden reasignar.'); return; }
   const sel = document.getElementById('reasignPsico').value;
   if(!sel){ alert('Elegí una psicopedagoga (o "dejar sin asignar").'); return; }
   const email = sel === '__SIN__' ? null : sel;
@@ -1078,7 +1187,7 @@ async function confirmarReasignacion(casoId){
     if(error){ alert('❌ ' + error.message); return; }
     const caso = casos.find(c => c.id === casoId);
     if(caso) caso.asignado_a = email;
-    // Opcional: dejar registro como entrada del caso
+    // Dejar registro como entrada privada del caso
     if(motivo){
       try {
         await sb.from('casos_soe_entradas').insert({
@@ -1098,9 +1207,10 @@ async function confirmarReasignacion(casoId){
 }
 
 async function quitarDocenteInvolucrado(casoId, email){
-  if(!confirm('¿Quitar este docente del caso?\n\nYa no verá las entradas ni podrá aportar al seguimiento.')) return;
   const caso = casos.find(c => c.id === casoId);
   if(!caso) return;
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para modificar este caso.'); return; }
+  if(!confirm('¿Quitar este docente del caso?\n\nYa no verá el caso ni las entradas autorizadas en GEI.')) return;
   const nuevoArr = (caso.docentes_involucrados || []).filter(e => e !== email);
   try {
     const { error } = await sb.from('casos_soe').update({
