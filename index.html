@@ -619,6 +619,8 @@ async function abrirCaso(casoId){
   const docentesInv = Array.isArray(caso.docentes_involucrados) ? caso.docentes_involucrados : [];
   const psicoAsignada = caso.asignado_a ? nombrePsicopedagoga(caso.asignado_a) : null;
   const visiblesCount = entradas.filter(e => e.visible_para_docente).length;
+  const orientacion = (caso.orientacion_docente || '').trim();
+  const caseActivo = ['abierto','en_proceso','en_seguimiento','derivado'].includes(caso.estado);
 
   let html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
     <div class="modal big">
@@ -674,6 +676,21 @@ async function abrirCaso(casoId){
             ${puedeGestionarDocentes ? `<button class="btn btn-sm" onclick="abrirModalAgregarDocente('${caso.id}')">+ Agregar docente</button>` : ''}
             ${docentesInv.length ? `<button class="btn btn-sm" onclick="verComoDocente('${caso.id}')" title="Ver exactamente qué información del caso llega al docente">👁 Ver lo que ve el docente</button>` : ''}
           </div>
+        </div>
+
+        <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
+          <h4>🧑‍🏫 Orientación pedagógica para el aula</h4>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:8px">
+            Esto lo ven <strong>todos los docentes del grado</strong> (titular y docentes de materia) como un chip "SOE" en su listado de alumnos en GEI, incluso los que no están involucrados en el caso. Es lo único del caso que les llega.
+            Escribí <strong>qué hacer en el aula</strong>, no el diagnóstico: "darle las consignas de a una", "no exponerlo a leer en voz alta", "avisarle los cambios de actividad con anticipación".
+          </div>
+          ${orientacion
+            ? `<div class="motivo-box" style="background:#f0f7f2;border-left:3px solid var(--green)">${escH(orientacion)}</div>
+               ${caso.orientacion_actualizada_en ? `<div style="font-size:11px;color:var(--text3);margin-top:4px">Actualizada: ${new Date(caso.orientacion_actualizada_en).toLocaleDateString('es-AR')}</div>` : ''}`
+            : `<div style="font-size:12px;color:#92400e;background:#fff8e6;border-left:3px solid var(--yellow);padding:9px 12px;border-radius:5px">
+                 Sin orientación cargada. Los docentes del grado ven el chip "SOE" y un aviso de que te consulten${caseActivo ? '' : ' (y este caso no está activo, así que todavía no ven nada)'}.
+               </div>`}
+          ${puedeEditarEste ? `<div style="margin-top:10px"><button class="btn btn-sm" onclick="abrirModalOrientacion('${caso.id}')" style="background:#2e5e3f;color:#fff;border-color:#2e5e3f">${orientacion ? '✏️ Editar orientación' : '+ Escribir orientación'}</button></div>` : ''}
         </div>
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
@@ -1219,6 +1236,71 @@ async function quitarDocenteInvolucrado(casoId, email){
     }).eq('id', casoId);
     if(error){ alert('❌ ' + error.message); return; }
     caso.docentes_involucrados = nuevoArr;
+    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
+    abrirCaso(casoId);
+  } catch(e){ alert('❌ ' + e.message); }
+}
+
+// === ORIENTACIÓN PEDAGÓGICA PARA LOS DOCENTES DEL GRADO ===
+// Es lo único del caso que llega a los docentes que NO están involucrados.
+// Por eso se escribe pensando en el aula, nunca en el diagnóstico.
+function abrirModalOrientacion(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!caso){ alert('Caso no encontrado.'); return; }
+  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden escribir la orientación pedagógica.'); return; }
+  const al = aMap[caso.alumno_id];
+  const actual = caso.orientacion_docente || '';
+  const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
+    <div class="modal"><div class="modal-head"><h3>🧑‍🏫 Orientación pedagógica para el aula</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+    <div class="modal-body">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:10px">Alumno: <strong>${al ? escH(al.nombre) : '—'}</strong>${al ? ' · ' + escH(al.grado) : ''}</p>
+      <div style="background:#fff8e6;border-left:4px solid var(--yellow);padding:10px 14px;border-radius:5px;font-size:12px;color:#92400e;line-height:1.5;margin-bottom:12px">
+        <strong>Esto lo leen todos los docentes del grado.</strong><br>
+        Escribí indicaciones de trabajo en el aula, en imperativo y concretas. No incluyas diagnóstico, medicación, situación familiar ni nada que identifique el problema: eso queda en el legajo del SOE.
+      </div>
+      <div class="form-row">
+        <label>Indicaciones para los docentes</label>
+        <textarea id="orTexto" style="min-height:140px" placeholder="Ej: Darle las consignas de a una y confirmar que entendió antes de empezar. No exponerlo a leer en voz alta frente al curso. Avisarle con anticipación los cambios de actividad. Si se bloquea, ofrecerle salir dos minutos del aula.">${escH(actual)}</textarea>
+      </div>
+      <p style="font-size:11px;color:var(--text3)">Dejalo vacío y guardá para quitar la orientación: los docentes vuelven a ver solo el chip con el aviso de consultarte.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">Cancelar</button>
+      <button class="btn btn-green" onclick="guardarOrientacion('${casoId}')">💾 Guardar</button>
+    </div></div></div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+async function guardarOrientacion(casoId){
+  const caso = casos.find(c => c.id === casoId);
+  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para editar este caso.'); return; }
+  const texto = document.getElementById('orTexto').value.trim();
+  if(texto && texto.length < 15){ alert('Escribí una indicación un poco más concreta (mínimo 15 caracteres), o dejalo vacío para quitarla.'); return; }
+  if(texto && !confirm('Esta orientación la van a leer todos los docentes del grado.\n\n¿Está acordada con Dirección y redactada sin datos del diagnóstico?')) return;
+  const ahora = new Date().toISOString();
+  try {
+    const { error } = await sb.from('casos_soe').update({
+      orientacion_docente: texto || null,
+      orientacion_actualizada_en: texto ? ahora : null,
+      orientacion_por: texto ? usuarioActual.id : null,
+      updated_at: ahora
+    }).eq('id', casoId);
+    if(error){ alert('❌ ' + error.message); return; }
+    caso.orientacion_docente = texto || null;
+    caso.orientacion_actualizada_en = texto ? ahora : null;
+    // Queda registro en el historial del caso, como entrada privada del SOE.
+    try {
+      await sb.from('casos_soe_entradas').insert({
+        caso_id: casoId,
+        fecha: ahora.slice(0,10),
+        tipo: 'otro',
+        descripcion: texto
+          ? `[Orientación pedagógica para los docentes del grado] ${texto}`
+          : '[Orientación pedagógica para los docentes del grado] Se quitó la orientación.',
+        registrado_por: usuarioActual.id,
+        visible_para_docente: false
+      });
+    } catch(_){}
     document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
     abrirCaso(casoId);
   } catch(e){ alert('❌ ' + e.message); }
