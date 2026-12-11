@@ -22,6 +22,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 .top-nav .user{font-size:12px;opacity:0.9;display:flex;align-items:center;gap:10px}
 .top-nav button{background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.3);
   padding:4px 12px;border-radius:14px;cursor:pointer;font-size:11px;font-weight:600}
+/* Header adaptable: botones nunca se pisan ni salen de pantalla */
+.top-nav{flex-wrap:wrap;gap:8px 14px}
+.top-nav .user{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;min-width:0}
+.top-nav .user button{white-space:nowrap;flex-shrink:0}
+@media (max-width:700px){
+  .top-nav{position:relative;padding:10px 12px}
+  .top-nav h1{font-size:15px;width:100%}
+  .top-nav .user{width:100%;margin-left:0;justify-content:flex-start;gap:6px}
+  .top-nav .user #userLabel{flex-basis:100%}
+}
 
 .container{max-width:1300px;margin:0 auto;padding:16px}
 .conf-banner{background:#fff3cd;color:#856404;padding:8px 14px;border-radius:6px;
@@ -600,12 +610,17 @@ async function abrirCaso(casoId){
   const estInfo = ESTADOS[caso.estado] || {label:caso.estado, cls:''};
 
   // Cargar entradas y adjuntos en paralelo
-  const [entrRes, adjRes] = await Promise.all([
+  const [entrRes, adjRes, anecRes] = await Promise.all([
     sb.from('casos_soe_entradas').select('*').eq('caso_id', casoId).order('fecha', {ascending:false}),
-    sb.from('casos_soe_adjuntos').select('*').eq('caso_id', casoId).order('subido_en', {ascending:false})
+    sb.from('casos_soe_adjuntos').select('*').eq('caso_id', casoId).order('subido_en', {ascending:false}),
+    // Anecdotario del alumno (lo cargan los docentes desde el Asistente GEI).
+    // La RLS de la tabla anecdotario decide qué anotaciones ve cada uno.
+    sb.from('anecdotario').select('id, fecha_hora, lugar, tipo, descripcion, interpretacion, accion, docente_nombre, updated_at')
+      .eq('alumno_id', caso.alumno_id).order('fecha_hora', {ascending:false})
   ]);
   const entradas = entrRes.data || [];
   const adjuntos = adjRes.data || [];
+  const anecdotas = anecRes.data || [];
 
   const puedeEditarEste = puedoEditarCaso(caso);
   const esLectura = esModoLecturaEnCaso(caso);
@@ -651,6 +666,8 @@ async function abrirCaso(casoId){
           <div class="motivo-box">${escH(caso.motivo_apertura)}</div>
           ${caso.motivo_cierre ? `<h4 style="margin-top:12px">🔒 Motivo de cierre</h4><div class="motivo-box">${escH(caso.motivo_cierre)}</div>` : ''}
         </div>
+
+        ${renderAnecdotarioCaso(anecdotas, anecRes.error, caso)}
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
           <h4>👩‍🏫 Psicopedagoga asignada</h4>
@@ -719,6 +736,59 @@ async function abrirCaso(casoId){
       </div>
     </div></div>`;
   document.body.insertAdjacentHTML('beforeend', html);
+}
+
+// === Anecdotario del alumno dentro del caso ===
+const ANEC_TIPOS_SOE = {
+  observacion: '👁 Observación',
+  positivo:    '🌱 Actitud positiva / virtud',
+  a_acompanar: '🤝 Conducta a acompañar',
+  aprendizaje: '📚 Aprendizaje',
+  otro:        '📝 Otro'
+};
+function anecFechaSOE(iso){
+  const d = new Date(iso);
+  if(isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric' }) +
+         ' ' + d.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', hour12:false }) + ' h';
+}
+function renderAnecdotarioCaso(lista, err, caso){
+  let cuerpo;
+  if(err){
+    const t = ((err.code || '') + ' ' + (err.message || '')).toLowerCase();
+    const falta = t.includes('42p01') || t.includes('pgrst205') || t.includes('does not exist') || t.includes('could not find the table');
+    cuerpo = `<p style="color:var(--text3);font-style:italic;font-size:12px">${falta ? 'El anecdotario todavía no está activado en la plataforma.' : 'No se pudo leer el anecdotario: ' + escH(err.message || '')}</p>`;
+  } else if(!lista.length){
+    cuerpo = '<p style="color:var(--text3);font-style:italic;font-size:12px">Sin anotaciones en el anecdotario para este alumno.</p>';
+  } else {
+    // Las anotaciones anteriores a la apertura del caso se marcan como antecedente
+    const apertura = caso.fecha_apertura ? new Date(caso.fecha_apertura + (String(caso.fecha_apertura).length <= 10 ? 'T23:59:59' : '')) : null;
+    cuerpo = lista.map(r => {
+      const antes = apertura && !isNaN(apertura.getTime()) && new Date(r.fecha_hora) <= apertura;
+      const color = r.tipo === 'positivo' ? 'var(--green)' : r.tipo === 'a_acompanar' ? 'var(--orange)' : r.tipo === 'aprendizaje' ? 'var(--blue)' : '#c7d0d8';
+      return `<div style="border-left:4px solid ${color};background:#fcfdfe;padding:8px 12px;margin-bottom:6px;border-radius:4px">
+        <div style="font-size:11px;color:var(--text3);display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span class="chip">${ANEC_TIPOS_SOE[r.tipo] || ANEC_TIPOS_SOE.otro}</span>
+          <span>📅 ${anecFechaSOE(r.fecha_hora)}</span><span>·</span>
+          <span>📍 ${escH(r.lugar || '—')}</span><span>·</span>
+          <span>✍️ ${escH(r.docente_nombre || '—')}</span>
+          ${antes ? '<span style="background:#fff3e6;color:#92400e;padding:1px 6px;border-radius:8px;font-weight:700">ANTECEDENTE</span>' : ''}
+          ${r.updated_at ? '<span>(editada)</span>' : ''}
+        </div>
+        <div style="font-size:13px;margin-top:4px;white-space:pre-wrap;word-wrap:break-word">${escH(r.descripcion)}</div>
+        ${r.interpretacion ? `<div style="font-size:12px;color:var(--text2);margin-top:3px;white-space:pre-wrap"><b style="color:var(--pri)">💭 Interpretación:</b> ${escH(r.interpretacion)}</div>` : ''}
+        ${r.accion ? `<div style="font-size:12px;color:var(--text2);margin-top:3px;white-space:pre-wrap"><b style="color:var(--pri)">✅ Acción:</b> ${escH(r.accion)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+  const cuenta = t => lista.filter(r => r.tipo === t).length;
+  return `<div class="caso-detalle-section" style="padding-left:0;padding-right:0">
+    <details ${lista.length ? 'open' : ''}>
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--pri)">📒 Anecdotario del alumno (${lista.length})${lista.length ? ` <span style="font-weight:400;font-size:11px;color:var(--text3)">· 🌱 ${cuenta('positivo')} positivas · 🤝 ${cuenta('a_acompanar')} a acompañar</span>` : ''}</summary>
+      <div style="font-size:11px;color:var(--text3);margin:6px 0 8px">Hechos registrados por los docentes en el Asistente GEI (aula, recreo, oratorio, salidas…). Solo lectura: cada docente edita lo suyo desde GEI.</div>
+      <div style="max-height:320px;overflow-y:auto">${cuerpo}</div>
+    </details>
+  </div>`;
 }
 
 function renderEntrada(e, casoId, puedeEditar){
