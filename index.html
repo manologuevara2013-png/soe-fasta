@@ -176,7 +176,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 
 <!-- Nav superior -->
 <nav class="top-nav" id="topNav" style="display:none">
-  <h1>🧭 SOE — Servicio de Orientación Escolar</h1>
+  <h1>🧭 SOE — Servicio de Orientación Escolar <span title="Versión del código publicado. Si no coincide con la que te pasaron, recargá con Ctrl+F5." style="font-size:10px;font-weight:700;background:rgba(0,0,0,.18);padding:2px 7px;border-radius:10px;margin-left:6px;vertical-align:middle">v2026-12-13</span></h1>
   <div class="user">
     <button id="btnBandejaSolic" onclick="irABandejaSolicitudes()" title="Ver solicitudes pendientes de docentes" style="display:none;background:#d97706;border-color:#92400e;font-weight:700">📥 Solicitudes <span id="badgeSolic" style="background:#fff;color:#92400e;border-radius:10px;padding:1px 6px;margin-left:4px;font-size:10px">0</span></button>
     <span id="userLabel">—</span>
@@ -610,13 +610,15 @@ async function abrirCaso(casoId){
   const estInfo = ESTADOS[caso.estado] || {label:caso.estado, cls:''};
 
   // Cargar entradas y adjuntos en paralelo
-  const [entrRes, adjRes, anecRes] = await Promise.all([
+  const [entrRes, adjRes, anecRes, notasGEI] = await Promise.all([
     sb.from('casos_soe_entradas').select('*').eq('caso_id', casoId).order('fecha', {ascending:false}),
     sb.from('casos_soe_adjuntos').select('*').eq('caso_id', casoId).order('subido_en', {ascending:false}),
     // Anecdotario del alumno (lo cargan los docentes desde el Asistente GEI).
     // La RLS de la tabla anecdotario decide qué anotaciones ve cada uno.
     sb.from('anecdotario').select('id, fecha_hora, lugar, tipo, descripcion, interpretacion, accion, docente_nombre, updated_at')
-      .eq('alumno_id', caso.alumno_id).order('fecha_hora', {ascending:false})
+      .eq('alumno_id', caso.alumno_id).order('fecha_hora', {ascending:false}),
+    // Notas del alumno en el Asistente GEI (mismo cálculo que el GEI)
+    ngCargar({ alumnoId: caso.alumno_id }).catch(e => null)
   ]);
   const entradas = entrRes.data || [];
   const adjuntos = adjRes.data || [];
@@ -668,6 +670,8 @@ async function abrirCaso(casoId){
         </div>
 
         ${renderAnecdotarioCaso(anecdotas, anecRes.error, caso)}
+
+        ${renderNotasCaso(notasGEI, caso, al)}
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0">
           <h4>👩‍🏫 Psicopedagoga asignada</h4>
@@ -736,6 +740,218 @@ async function abrirCaso(casoId){
       </div>
     </div></div>`;
   document.body.insertAdjacentHTML('beforeend', html);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// NOTAS DEL ASISTENTE DOCENTE GEI (v2026-12-13)
+// Lee y calcula las notas IGUAL que el GEI (v2027.4):
+//  · Lectura paginada: Supabase devuelve como máximo 1000 filas por pedido y
+//    corta sin avisar. Hay más de 1300 notas, así que se pide por páginas.
+//  · Grado normalizado: "7º grado" (Supabase) y "7°" (pantalla) son el mismo.
+//  · P1 / P2 / Intensificación = promedio de los promedios por Aprendizaje
+//    Base (Res. 4778/26). Las notas sin AB cuentan como un AB más.
+//  · Calificación Final y Acreditación = vista v_cierres_periodo (la misma
+//    fuente que usa el GEI). Estado también sale de ahí.
+//  · Anual = promedio de P1, P2 y Calificación Final (como el GEI).
+//  · No se filtra por docente: muchas notas se cargaron por SQL sin docente.
+// ════════════════════════════════════════════════════════════════════════════
+const NG_PERIODOS = ["Primer Período","Segundo Período","Calificación Final","Intensificación","Acreditación"];
+function ngGrado(g){ const m = String(g == null ? '' : g).match(/\d+/); return m ? m[0] : String(g || ''); }
+function ngR2(n){ return Math.round(n * 100) / 100; }
+function ngNum(v){ if(v === null || v === undefined || v === '') return null; const n = Number(v); return isNaN(n) ? null : n; }
+function ngProm(arr){ const v = arr.filter(x => x !== null && x !== undefined); return v.length ? ngR2(v.reduce((a,b) => a + b, 0) / v.length) : null; }
+
+async function ngLeerTodo(tabla, columnas, filtro, orden){
+  const PAG = 1000;
+  let desde = 0, acum = [];
+  for(;;){
+    let q = sb.from(tabla).select(columnas);
+    (orden || ['id']).forEach(c => { q = q.order(c, { ascending: true }); });
+    if(filtro) q = filtro(q);
+    const { data, error } = await q.range(desde, desde + PAG - 1);
+    if(error) throw error;
+    if(!data || !data.length) break;
+    acum = acum.concat(data);
+    desde += data.length;
+    if(desde > 500000) break;
+  }
+  return acum;
+}
+
+// opts.alumnoId: si viene, trae sólo las notas y cierres de ese alumno.
+async function ngCargar(opts){
+  opts = opts || {};
+  const N = { evaluaciones: [], notas: [], evalAp: [], cierresLista: [], idx: {}, cierres: {}, errores: [], errorCierres: null };
+  const fAl = opts.alumnoId ? (q => q.eq('alumno_id', opts.alumnoId)) : null;
+  const err = (t) => (e) => { N.errores.push(t + ': ' + (e && e.message ? e.message : e)); return []; };
+  const [evs, notas, evAp, cierres] = await Promise.all([
+    ngLeerTodo('evaluaciones', 'id, materia, grado, periodo, tipo, subtipo, descripcion, fecha, ano_escolar, docente_email, created_at', null, ['id']).catch(err('evaluaciones')),
+    ngLeerTodo('notas', 'id, evaluacion_id, alumno_id, nota, ausente, docente_email, created_at', fAl, ['id']).catch(err('notas')),
+    ngLeerTodo('evaluaciones_aprendizajes', 'evaluacion_id, aprendizaje_id', null, ['evaluacion_id','aprendizaje_id']).catch(err('evaluaciones_aprendizajes')),
+    ngLeerTodo('v_cierres_periodo', 'alumno_id, materia, grado, ano_escolar, p1, p2, intensificacion, calificacion_final, acreditacion, estado', fAl, ['alumno_id','materia','grado'])
+      .catch(e => { N.errorCierres = e; return []; })
+  ]);
+  const byId = {};
+  N.evaluaciones = evs.map(e => {
+    const ev = Object.assign({}, e, { gk: ngGrado(e.grado), notas: {}, ausentes: [], aprendizaje_ids: [] });
+    byId[ev.id] = ev;
+    const k = ev.materia + '|' + ev.gk + '|' + ev.periodo;
+    (N.idx[k] = N.idx[k] || []).push(ev);
+    return ev;
+  });
+  evAp.forEach(r => { const ev = byId[r.evaluacion_id]; if(ev) ev.aprendizaje_ids.push(r.aprendizaje_id); });
+  notas.forEach(n => {
+    const ev = byId[n.evaluacion_id];
+    if(!ev) return;
+    if(n.ausente) ev.ausentes.push(n.alumno_id);
+    else if(n.nota !== null && n.nota !== undefined) ev.notas[n.alumno_id] = Number(n.nota);
+  });
+  N.notas = notas;
+  N.evalAp = evAp;
+  N.cierresLista = cierres;
+  cierres.forEach(c => {
+    const k = c.alumno_id + '|' + c.materia + '|' + ngGrado(c.grado);
+    const prev = N.cierres[k];
+    if(!prev || String(c.ano_escolar || '') >= String(prev.ano_escolar || '')) N.cierres[k] = c;
+  });
+  return N;
+}
+
+function ngEvals(N, materia, grado, periodo){ return N.idx[materia + '|' + ngGrado(grado) + '|' + periodo] || []; }
+function ngCierre(N, alId, materia, grado){ return N.cierres[alId + '|' + materia + '|' + ngGrado(grado)] || null; }
+
+// { abId: { nombre, notas:[], promedio } } — nombreAB(abId) opcional
+function ngDesgloseAB(N, alId, materia, grado, periodo, nombreAB){
+  const porAB = {};
+  ngEvals(N, materia, grado, periodo).forEach(e => {
+    const n = ngNum(e.notas[alId]);
+    if(n === null) return;
+    const ids = e.aprendizaje_ids.length ? e.aprendizaje_ids : ['__sin_ab__'];
+    ids.forEach(id => {
+      if(!porAB[id]) porAB[id] = { nombre: id === '__sin_ab__' ? '(Sin AB)' : ((nombreAB && nombreAB(id)) || '(AB)'), notas: [], promedio: null };
+      porAB[id].notas.push(n);
+    });
+  });
+  Object.values(porAB).forEach(ab => { ab.promedio = ngProm(ab.notas); });
+  return porAB;
+}
+
+function ngPromPer(N, alId, materia, grado, periodo){
+  if(periodo === 'Calificación Final'){ const c = ngCierre(N, alId, materia, grado); return c ? ngNum(c.calificacion_final) : null; }
+  if(periodo === 'Acreditación'){ const c = ngCierre(N, alId, materia, grado); return c ? ngNum(c.acreditacion) : null; }
+  return ngProm(Object.values(ngDesgloseAB(N, alId, materia, grado, periodo)).map(ab => ab.promedio));
+}
+function ngAnual(N, alId, materia, grado){
+  return ngProm(["Primer Período","Segundo Período","Calificación Final"].map(p => ngPromPer(N, alId, materia, grado, p)));
+}
+function ngEstado(N, alId, materia, grado){ const c = ngCierre(N, alId, materia, grado); return c && c.estado ? String(c.estado) : ''; }
+
+// Evaluaciones de una materia-grado donde el alumno tiene nota o ausente, ordenadas
+function ngNotasAlumno(N, alId, materia, grado){
+  const gk = ngGrado(grado);
+  return N.evaluaciones
+    .filter(e => e.materia === materia && e.gk === gk && (e.notas[alId] !== undefined || e.ausentes.includes(alId)))
+    .sort((a,b) => {
+      const pa = NG_PERIODOS.indexOf(a.periodo), pb = NG_PERIODOS.indexOf(b.periodo);
+      if(pa !== pb) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
+      return String(a.fecha || '').localeCompare(String(b.fecha || ''));
+    });
+}
+// Materias con datos del alumno en ese grado (notas o cierres)
+function ngMateriasAlumno(N, alId, grado){
+  const gk = ngGrado(grado), s = new Set();
+  N.evaluaciones.forEach(e => { if(e.gk === gk && (e.notas[alId] !== undefined || e.ausentes.includes(alId))) s.add(e.materia); });
+  N.cierresLista.forEach(c => { if(c.alumno_id === alId && ngGrado(c.grado) === gk) s.add(c.materia); });
+  return [...s].sort((a,b) => a.localeCompare(b, 'es'));
+}
+
+// ── Pantalla: helpers visuales (estilos en línea para no depender de cada app) ──
+function ngEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
+function ngFmt(n){ return n === null || n === undefined || isNaN(n) ? '—' : ngR2(n).toFixed(2); }
+function ngColor(n){
+  if(n === null || n === undefined || isNaN(n)) return 'background:#f1f3f5;color:#8a96a0';
+  if(n >= 7) return 'background:#d4edda;color:#155724';
+  if(n >= 6) return 'background:#fff3cd;color:#856404';
+  return 'background:#f8d7da;color:#721c24';
+}
+function ngBadge(n){ return `<span style="display:inline-block;min-width:38px;text-align:center;padding:2px 6px;border-radius:6px;font-weight:700;font-size:12px;${ngColor(n)}">${ngFmt(n)}</span>`; }
+function ngEtiqueta(e){
+  let t = String(e.descripcion || e.subtipo || e.tipo || 'Evaluación');
+  return t.replace(/\s*\(planilla DGE\)\s*$/i, '').replace(/\s*·\s*instancia individual/i, ' (ind.)');
+}
+function ngChipsNotas(N, alId, materia, grado){
+  const evs = ngNotasAlumno(N, alId, materia, grado);
+  if(!evs.length) return '<span style="color:#8a96a0;font-style:italic;font-size:11px">Sin notas cargadas</span>';
+  const corto = p => String(p).replace('Primer Período','P1').replace('Segundo Período','P2').replace('Calificación Final','CF').replace('Intensificación','Int.').replace('Acreditación','Acr.');
+  return evs.map(e => {
+    const aus = e.ausentes.includes(alId);
+    const v = aus ? null : ngNum(e.notas[alId]);
+    const tit = ngEtiqueta(e) + ' · ' + e.periodo + (e.fecha ? ' · ' + e.fecha : '');
+    return `<span title="${ngEsc(tit)}" style="display:inline-block;margin:1px 2px;padding:1px 6px;border-radius:6px;font-size:11px;${aus ? 'background:#e9ecef;color:#495057' : ngColor(v)}"><b style="opacity:.6;font-weight:600">${corto(e.periodo)}</b> ${aus ? 'A' : ngFmt(v)}</span>`;
+  }).join('');
+}
+function ngAvisoErrores(N){
+  let h = '';
+  if(N.errores.length) h += `<div style="background:#fdecea;border-left:4px solid #a34434;padding:8px 12px;border-radius:4px;font-size:12px;color:#7a2a1f;margin-bottom:8px">No se pudieron leer algunas notas: ${ngEsc(N.errores.join(' · '))}</div>`;
+  if(N.errorCierres) h += `<div style="background:#fff8e6;border-left:4px solid #c9a227;padding:8px 12px;border-radius:4px;font-size:12px;color:#6b5310;margin-bottom:8px">No se pudo leer la Calificación Final (vista v_cierres_periodo): ${ngEsc(N.errorCierres.message || N.errorCierres)}. Hay que darle permiso de lectura en Supabase (SQL notas_otras_apps.sql).</div>`;
+  return h;
+}
+// Tabla completa de un alumno: materia × P1, P2, CF, Anual (+ Int./Acred./Estado si hay) + notas cargadas
+function ngTablaAlumno(N, alId, grado, materiasBase){
+  const mats = [...new Set([...(materiasBase || []), ...ngMateriasAlumno(N, alId, grado)])];
+  const filas = mats.map(m => ({
+    m, p1: ngPromPer(N, alId, m, grado, 'Primer Período'), p2: ngPromPer(N, alId, m, grado, 'Segundo Período'),
+    cf: ngPromPer(N, alId, m, grado, 'Calificación Final'), an: ngAnual(N, alId, m, grado),
+    it: ngPromPer(N, alId, m, grado, 'Intensificación'), ac: ngPromPer(N, alId, m, grado, 'Acreditación'),
+    es: ngEstado(N, alId, m, grado), n: ngNotasAlumno(N, alId, m, grado).length
+  })).filter(f => f.n || f.p1 !== null || f.p2 !== null || f.cf !== null || f.ac !== null || f.es);
+  if(!filas.length) return ngAvisoErrores(N) + '<p style="color:#8a96a0;font-style:italic;font-size:12px">Todavía no hay notas cargadas en el Asistente GEI para este alumno.</p>';
+  const hayInt = filas.some(f => f.it !== null), hayAc = filas.some(f => f.ac !== null), hayEs = filas.some(f => f.es);
+  const th = t => `<th style="text-align:center;padding:6px 4px;font-size:11px;white-space:nowrap">${t}</th>`;
+  let h = ngAvisoErrores(N) + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#eef2f6">'
+    + '<th style="text-align:left;padding:6px">Materia</th>' + th('1° P') + th('2° P') + th('Final') + th('Anual')
+    + (hayInt ? th('Intensif.') : '') + (hayAc ? th('Acredit.') : '') + (hayEs ? th('Estado') : '')
+    + '<th style="text-align:left;padding:6px">Notas cargadas</th></tr></thead><tbody>';
+  const td = x => `<td style="text-align:center;padding:5px 4px">${x}</td>`;
+  filas.forEach(f => {
+    h += `<tr style="border-top:1px solid #e3e8ee"><td style="padding:5px 6px"><strong>${ngEsc(f.m)}</strong></td>`
+      + td(ngBadge(f.p1)) + td(ngBadge(f.p2)) + td(ngBadge(f.cf)) + td(ngBadge(f.an))
+      + (hayInt ? td(ngBadge(f.it)) : '') + (hayAc ? td(ngBadge(f.ac)) : '') + (hayEs ? td(`<span style="font-size:11px">${ngEsc(f.es || '—')}</span>`) : '')
+      + `<td style="padding:5px 6px;line-height:1.9">${ngChipsNotas(N, alId, f.m, grado)}</td></tr>`;
+  });
+  const g = k => ngProm(filas.map(f => f[k]));
+  h += `<tr style="border-top:2px solid #c8d1da;background:#f5f8fa;font-weight:700"><td style="padding:5px 6px">PROMEDIO GENERAL</td>`
+    + td(ngBadge(g('p1'))) + td(ngBadge(g('p2'))) + td(ngBadge(g('cf'))) + td(ngBadge(g('an')))
+    + (hayInt ? td('') : '') + (hayAc ? td('') : '') + (hayEs ? td('') : '') + '<td></td></tr>';
+  h += '</tbody></table></div><p style="font-size:11px;color:#8a96a0;margin-top:6px">Mismo cálculo que el Asistente GEI: período = promedio por Aprendizaje Base; Final y Acreditación desde el cierre oficial; Anual = promedio de 1° P, 2° P y Final. Pasá el mouse sobre cada nota para ver la evaluación. A = ausente.</p>';
+  return h;
+}
+
+// === Notas del alumno (Asistente GEI) dentro del caso ===
+function renderNotasCaso(N, caso, al){
+  let cuerpo, resumen = '';
+  if(!N){
+    cuerpo = '<p style="color:var(--text3);font-style:italic;font-size:12px">No se pudieron leer las notas del Asistente GEI.</p>';
+  } else {
+    // Grado: el del alumno; si no está visible, el de sus notas más recientes
+    let grado = al ? al.grado : '';
+    if(!grado){
+      const ev = N.evaluaciones.filter(e => e.notas[caso.alumno_id] !== undefined).sort((a,b) => String(b.fecha||'').localeCompare(String(a.fecha||'')))[0];
+      grado = ev ? ev.gk : '';
+    }
+    cuerpo = ngTablaAlumno(N, caso.alumno_id, grado, []);
+    const mats = ngMateriasAlumno(N, caso.alumno_id, grado);
+    const anuales = mats.map(m => ngAnual(N, caso.alumno_id, m, grado)).filter(v => v !== null);
+    const bajo7 = anuales.filter(v => v < 7).length;
+    if(anuales.length) resumen = ` <span style="font-weight:400;font-size:11px;color:var(--text3)">· promedio ${ngFmt(ngProm(anuales))} · ${bajo7 ? bajo7 + ' materia' + (bajo7 !== 1 ? 's' : '') + ' con menos de 7' : 'todas con 7 o más'}</span>`;
+  }
+  return `<div class="caso-detalle-section" style="padding-left:0;padding-right:0">
+    <details>
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--pri)">📚 Notas del alumno${resumen}</summary>
+      <div style="font-size:11px;color:var(--text3);margin:6px 0 8px">Notas cargadas en el Asistente Docente GEI, con los promedios por período y la calificación final. Solo lectura.</div>
+      ${cuerpo}
+    </details>
+  </div>`;
 }
 
 // === Anecdotario del alumno dentro del caso ===
