@@ -176,7 +176,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 
 <!-- Nav superior -->
 <nav class="top-nav" id="topNav" style="display:none">
-  <h1>🧭 SOE — Servicio de Orientación Escolar <span title="Versión del código publicado. Si no coincide con la que te pasaron, recargá con Ctrl+F5." style="font-size:10px;font-weight:700;background:rgba(0,0,0,.18);padding:2px 7px;border-radius:10px;margin-left:6px;vertical-align:middle">v2026-12-13</span></h1>
+  <h1>🧭 SOE — Servicio de Orientación Escolar <span title="Versión del código publicado. Si no coincide con la que te pasaron, recargá con Ctrl+F5." style="font-size:10px;font-weight:700;background:rgba(0,0,0,.18);padding:2px 7px;border-radius:10px;margin-left:6px;vertical-align:middle">v2026-12-15 · canal pedagógico</span></h1>
   <div class="user">
     <button id="btnBandejaSolic" onclick="irABandejaSolicitudes()" title="Ver solicitudes pendientes de docentes" style="display:none;background:#d97706;border-color:#92400e;font-weight:700">📥 Solicitudes <span id="badgeSolic" style="background:#fff;color:#92400e;border-radius:10px;padding:1px 6px;margin-left:4px;font-size:10px">0</span></button>
     <span id="userLabel">—</span>
@@ -190,12 +190,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   <div class="sin-acceso">
     <div class="emoji">🔒</div>
     <h2>Esta app es del equipo SOE</h2>
-    <p>El legajo completo del SOE contiene datos sensibles de salud y de la vida familiar de los alumnos (Ley 25.326), por eso el acceso está reservado al equipo de psicopedagogía, Dirección y Coordinación.</p>
+    <p>Este tablero del SOE es para coordinar <strong>estrategias pedagógicas</strong> con los docentes. El acceso está reservado al equipo de psicopedagogía, Dirección y Coordinación.</p>
     <div class="pasos">
       <strong>Si sos docente titular, tu circuito es desde GEI:</strong><br>
       1️⃣ Derivás al alumno al SOE desde la ficha del alumno en GEI.<br>
-      2️⃣ La psicopedagoga asignada, en acuerdo con Dirección, decide qué información del caso se te comparte.<br>
-      3️⃣ Seguís el caso desde tu tab <strong>📥 Mis casos SOE</strong> en GEI, donde ves lo autorizado y podés aportar tus observaciones de aula.
+      2️⃣ La psicopedagoga asignada, en acuerdo con Dirección, define las estrategias pedagógicas para el aula.<br>
+      3️⃣ Seguís el caso desde tu tab <strong>📥 Mis casos SOE</strong> en GEI, donde ves las estrategias y podés aportar tus observaciones de aula.
     </div>
     <button class="btn btn-pri" onclick="volverPlataforma()">🏠 Volver a la plataforma</button>
     <button class="btn" onclick="cerrarSesion()">Salir</button>
@@ -204,8 +204,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
 
 <div class="container" id="main" style="display:none">
   <div class="conf-banner">
-    <strong>🔒 Información confidencial — Ley 25.326</strong>
-    Los casos y adjuntos de SOE contienen datos sensibles. Los docentes solo ven las entradas que la psicopedagoga, en acuerdo con Dirección, marca como autorizadas para este caso.
+    <strong>📘 Canal pedagógico — Solo estrategias de aula</strong>
+    Este tablero es para coordinar estrategias pedagógicas entre el SOE y los docentes. No cargues diagnósticos, medicación, situación familiar ni datos de salud — eso queda fuera de la app, bajo secreto profesional.
   </div>
 
   <!-- Toolbar: filtros + nuevo caso -->
@@ -272,11 +272,12 @@ let alumnos = [], casos = [], aMap = {};
 
 if(window.supabase && window.supabase.createClient) sb = window.supabase.createClient(SB_URL, SB_KEY);
 
+// Áreas pedagógicas — códigos originales preservados para compatibilidad con GEI y Panel Dirección
 const AREAS = {
-  'academico_psicopedagogico': {label:'Académico/Psicopedagógico', cls:'chip-area-ap', emoji:'📚'},
-  'vocacional': {label:'Vocacional', cls:'chip-area-vc', emoji:'🎓'},
-  'emocional_convivencial': {label:'Emocional/Convivencial', cls:'chip-area-ec', emoji:'💛'},
-  'familia_docentes': {label:'Familia/Docentes', cls:'chip-area-fd', emoji:'👨‍👩‍👧'}
+  'academico_psicopedagogico': {label:'Aprendizaje y adaptación de consignas', cls:'chip-area-ap', emoji:'📚'},
+  'vocacional': {label:'Orientación vocacional', cls:'chip-area-vc', emoji:'🎓'},
+  'emocional_convivencial': {label:'Clima de aula y vínculos', cls:'chip-area-ec', emoji:'💛'},
+  'familia_docentes': {label:'Coordinación pedagógica con familia', cls:'chip-area-fd', emoji:'👨‍👩‍👧'}
 };
 const PRIORIDADES = {
   'urgente':{label:'Urgente', cls:'chip-prio-u', emoji:'🔴'},
@@ -292,19 +293,23 @@ const ESTADOS = {
   'derivado':{label:'Derivado', cls:'chip-est-de'},
   'cerrado':{label:'Cerrado', cls:'chip-est-ce'}
 };
+// Tipos de entrada — solo pedagógicos. Datos clínicos, derivaciones externas e informes
+// profesionales NO se registran acá: se gestionan fuera de la app por el equipo SOE.
 const TIPOS_ENTRADA = {
-  'intervencion':{label:'Intervención SOE', emoji:'🧭'},
-  'observacion_aula':{label:'Observación de aula', emoji:'👁️'},
-  'reunion_familia':{label:'Reunión con familia', emoji:'👨‍👩‍👧'},
-  'reunion_docentes':{label:'Reunión con docentes', emoji:'👩‍🏫'},
-  'derivacion_externa':{label:'Derivación externa', emoji:'🏥'},
-  'informe_externo':{label:'Informe externo recibido', emoji:'📄'},
-  'otro':{label:'Otro', emoji:'📝'}
+  'estrategia_aula':    {label:'Estrategia para el aula', emoji:'🎯'},
+  'acuerdo_pedagogico': {label:'Acuerdo pedagógico', emoji:'🤝'},
+  'observacion_aula':   {label:'Observación de aula (factual)', emoji:'👁️'},
+  'reunion_docentes':   {label:'Reunión con docentes', emoji:'👩‍🏫'},
+  'seguimiento':        {label:'Seguimiento de la estrategia', emoji:'🧭'},
+  'otro_pedagogico':    {label:'Otro (pedagógico)', emoji:'📝'}
 };
+
+// Términos clínicos/sensibles: no corresponden a este canal. Se avisa al usuario al cargar.
+const TERMINOS_SENSIBLES_SOE = /\b(tdah|adhd|autis|asperger|depres|ansied|medicaci|ritalin|concerta|psiquiatr|psicolog|terapi[ao]|diagn[oó]stico|trastorno|abus|violenc|divorci|separaci[oó]n|duelo|fallec|muerte|muri[oó]|alcohol|drog|cutting|autoles)\w*/gi;
 
 function escH(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
 function gradoAUI(g){ return (g||'').replace(' grado','').replace('º','°'); }
-function esAdminDirCoord(){ return usuarioActual && ['admin','direccion','coordinador','desarrollador'].includes(usuarioActual.rol); }
+function esAdminDirCoord(){ return usuarioActual && ['admin','direccion','coordinador'].includes(usuarioActual.rol); }
 function soyPsicopedagoga(){ return misAsignaciones.some(a => a.tipo_asignacion === 'psicopedagoga'); }
 function soyEquipoSOE(){ return esAdminDirCoord() || soyPsicopedagoga(); }
 
@@ -564,19 +569,33 @@ function abrirModalNuevoCaso(){
       </div>
       <div class="form-row">
         <label>Título corto *</label>
-        <input type="text" id="ncTitulo" placeholder="Ej: Dificultades de atención en clase" maxlength="100">
+        <input type="text" id="ncTitulo" placeholder="Ej: Adaptación de consignas en Matemática" maxlength="100">
       </div>
       <div class="form-row">
-        <label>Motivo de apertura *</label>
-        <textarea id="ncMotivo" placeholder="Describí la situación que motiva la apertura del caso..."></textarea>
+        <label>Motivo pedagógico *</label>
+        <textarea id="ncMotivo" placeholder="Describí la situación de aula que motiva el caso. Solo contenido pedagógico y observable: qué le cuesta, en qué tareas, en qué contextos. Sin diagnóstico, medicación ni datos familiares."></textarea>
+        <div id="ncMotivoAviso" style="display:none;background:#fdecea;border-left:3px solid #a34434;padding:7px 10px;border-radius:4px;font-size:11px;color:#7a2a1f;margin-top:6px"></div>
       </div>
-      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:7px 10px;border-radius:5px">💡 Al crear el caso podés agregar entradas con intervenciones, adjuntar documentos y decidir qué información se comparte con los docentes involucrados.</p>
+      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:7px 10px;border-radius:5px">💡 Al crear el caso podés registrar estrategias de aula, acuerdos pedagógicos y seguimientos. Lo clínico queda fuera de la app.</p>
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="this.closest('.modal-overlay').remove()">Cancelar</button>
       <button class="btn btn-green" onclick="crearCaso()">💾 Crear caso</button>
     </div></div></div>`;
   document.body.insertAdjacentHTML('beforeend', html);
+  // Detector en vivo de términos no permitidos
+  const txtMotivo = document.getElementById('ncMotivo');
+  const avisoMotivo = document.getElementById('ncMotivoAviso');
+  if(txtMotivo && avisoMotivo){
+    txtMotivo.addEventListener('input', () => {
+      const matches = txtMotivo.value.match(TERMINOS_SENSIBLES_SOE);
+      if(matches && matches.length){
+        const uniq = [...new Set(matches.map(m => m.toLowerCase()))].slice(0,5).join(', ');
+        avisoMotivo.innerHTML = '⚠ Términos que no van en este canal: <strong>' + uniq + '</strong>. Reformulá en clave pedagógica.';
+        avisoMotivo.style.display = 'block';
+      } else { avisoMotivo.style.display = 'none'; }
+    });
+  }
 }
 
 async function crearCaso(){
@@ -586,10 +605,15 @@ async function crearCaso(){
   const titulo = document.getElementById('ncTitulo').value.trim();
   const motivo_apertura = document.getElementById('ncMotivo').value.trim();
   if(!alumno_id || !titulo || !motivo_apertura){ alert('Completá alumno, título y motivo.'); return; }
+  const matches = motivo_apertura.match(TERMINOS_SENSIBLES_SOE);
+  if(matches && matches.length){
+    const uniq = [...new Set(matches.map(m => m.toLowerCase()))].join(', ');
+    if(!confirm('El motivo contiene términos que no corresponden a este canal (' + uniq + ').\n\n¿Querés guardarlo igual? Se recomienda reformular en clave pedagógica.')) return;
+  }
   try {
     const { data, error } = await sb.from('casos_soe').insert({
       alumno_id, area, prioridad, titulo, motivo_apertura,
-      estado: 'abierto', confidencial: true,
+      estado: 'abierto', confidencial: false,
       abierto_por: usuarioActual.id
     }).select().single();
     if(error){ alert('❌ ' + error.message); return; }
@@ -609,19 +633,16 @@ async function abrirCaso(casoId){
   const prioInfo = PRIORIDADES[caso.prioridad] || {label:caso.prioridad, cls:''};
   const estInfo = ESTADOS[caso.estado] || {label:caso.estado, cls:''};
 
-  // Cargar entradas y adjuntos en paralelo
-  const [entrRes, adjRes, anecRes, notasGEI] = await Promise.all([
+  // Cargar entradas en paralelo con anecdotario pedagógico y notas del GEI.
+  // Adjuntos: quitados — esta app ya no guarda archivos clínicos.
+  // Anecdotario: ya no se lee 'interpretacion' (campo con riesgo de contenido clínico).
+  const [entrRes, anecRes, notasGEI] = await Promise.all([
     sb.from('casos_soe_entradas').select('*').eq('caso_id', casoId).order('fecha', {ascending:false}),
-    sb.from('casos_soe_adjuntos').select('*').eq('caso_id', casoId).order('subido_en', {ascending:false}),
-    // Anecdotario del alumno (lo cargan los docentes desde el Asistente GEI).
-    // La RLS de la tabla anecdotario decide qué anotaciones ve cada uno.
-    sb.from('anecdotario').select('id, fecha_hora, lugar, tipo, descripcion, interpretacion, accion, docente_nombre, updated_at')
+    sb.from('anecdotario').select('id, fecha_hora, lugar, tipo, descripcion, accion, docente_nombre, updated_at')
       .eq('alumno_id', caso.alumno_id).order('fecha_hora', {ascending:false}),
-    // Notas del alumno en el Asistente GEI (mismo cálculo que el GEI)
     ngCargar({ alumnoId: caso.alumno_id }).catch(e => null)
   ]);
   const entradas = entrRes.data || [];
-  const adjuntos = adjRes.data || [];
   const anecdotas = anecRes.data || [];
 
   const puedeEditarEste = puedoEditarCaso(caso);
@@ -721,13 +742,9 @@ async function abrirCaso(casoId){
         </div>
 
         <div class="caso-detalle-section" style="padding-left:0;padding-right:0;border-bottom:none">
-          <h4>📎 Adjuntos (${adjuntos.length})</h4>
-          <div class="adjuntos-list">
-            ${adjuntos.map(a => `<span class="adjunto-chip" onclick="descargarAdjunto('${escH(a.storage_path)}','${escH(a.nombre_archivo)}')">📄 ${escH(a.nombre_archivo)}</span>`).join('')}
-            ${!adjuntos.length ? '<span style="color:var(--text3);font-style:italic;font-size:12px">Sin adjuntos.</span>' : ''}
+          <div style="font-size:11px;color:var(--text3);background:#f5f8fa;border-left:3px solid var(--border);padding:8px 10px;border-radius:4px">
+            📎 Esta app no almacena adjuntos. Informes profesionales, estudios y certificados quedan fuera del tablero digital, bajo resguardo del equipo SOE.
           </div>
-          <div style="font-size:11px;color:var(--text3);margin-top:6px">Los adjuntos (informes externos, estudios, certificados) nunca se comparten con los docentes: quedan reservados al equipo SOE y Dirección.</div>
-          ${puedeAgregar ? `<div style="margin-top:10px"><input type="file" id="fileAdj_${caso.id}" style="font-size:11px"> <button class="btn btn-sm" onclick="subirAdjunto('${caso.id}')">⬆ Subir adjunto</button></div>` : ''}
         </div>
       </div>
       <div class="modal-foot">
@@ -743,7 +760,7 @@ async function abrirCaso(casoId){
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// NOTAS DEL ASISTENTE DOCENTE GEI (v2026-12-13)
+// NOTAS DEL ASISTENTE DOCENTE GEI (v2026-12-15 · canal pedagógico)
 // Lee y calcula las notas IGUAL que el GEI (v2027.4):
 //  · Lectura paginada: Supabase devuelve como máximo 1000 filas por pedido y
 //    corta sin avisar. Hay más de 1300 notas, así que se pide por páginas.
@@ -992,7 +1009,6 @@ function renderAnecdotarioCaso(lista, err, caso){
           ${r.updated_at ? '<span>(editada)</span>' : ''}
         </div>
         <div style="font-size:13px;margin-top:4px;white-space:pre-wrap;word-wrap:break-word">${escH(r.descripcion)}</div>
-        ${r.interpretacion ? `<div style="font-size:12px;color:var(--text2);margin-top:3px;white-space:pre-wrap"><b style="color:var(--pri)">💭 Interpretación:</b> ${escH(r.interpretacion)}</div>` : ''}
         ${r.accion ? `<div style="font-size:12px;color:var(--text2);margin-top:3px;white-space:pre-wrap"><b style="color:var(--pri)">✅ Acción:</b> ${escH(r.accion)}</div>` : ''}
       </div>`;
     }).join('');
@@ -1069,7 +1085,7 @@ async function verComoDocente(casoId){
       <h4 style="font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Entradas autorizadas (${vis.length})</h4>
       ${vis.length ? vis.map(e => renderEntrada(e, casoId, false)).join('')
         : '<p style="color:var(--text3);font-style:italic;font-size:12px">Todavía no autorizaste ninguna entrada: el docente ve el caso abierto, pero sin detalle de las intervenciones.</p>'}
-      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:8px 10px;border-radius:5px;margin-top:12px">Los adjuntos, el resto de las entradas y los datos de salud nunca se incluyen en esta vista.</p>
+      <p style="font-size:11px;color:var(--text3);background:#fff3cd;padding:8px 10px;border-radius:5px;margin-top:12px">Esta vista muestra solo las entradas pedagógicas marcadas como visibles para el docente. El resto queda reservado al equipo SOE.</p>
     </div>
     <div class="modal-foot">
       <button class="btn btn-sm" onclick="this.closest('.modal-overlay').remove()">Cerrar</button>
@@ -1080,10 +1096,13 @@ async function verComoDocente(casoId){
 // === MODAL: AGREGAR ENTRADA ===
 function abrirModalEntrada(casoId){
   const caso = casos.find(c => c.id === casoId);
-  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden registrar intervenciones en este caso.'); return; }
+  if(!puedoEditarCaso(caso)){ alert('⛔ Solo la psicopedagoga asignada o Dirección pueden registrar entradas en este caso.'); return; }
   const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
-    <div class="modal"><div class="modal-head"><h3>+ Nueva intervención</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+    <div class="modal"><div class="modal-head"><h3>+ Nueva entrada pedagógica</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
     <div class="modal-body">
+      <div style="background:#eef7f1;border-left:4px solid #2e7d4a;padding:8px 12px;border-radius:4px;margin-bottom:12px;font-size:12px;color:#1c5230;line-height:1.5">
+        📘 Registrá solo contenido <strong>pedagógico</strong>: estrategias, acuerdos, observaciones de aula factuales. No cargues diagnósticos, medicación ni situación familiar.
+      </div>
       <div class="form-grid">
         <div class="form-row">
           <label>Tipo *</label>
@@ -1097,16 +1116,17 @@ function abrirModalEntrada(casoId){
         </div>
       </div>
       <div class="form-row">
-        <label>Participantes</label>
-        <input type="text" id="neParticipantes" placeholder="Ej: Montse, Andrea, mamá del alumno">
+        <label>Participantes (docentes del grado)</label>
+        <input type="text" id="neParticipantes" placeholder="Ej: Montse, Andrea">
       </div>
       <div class="form-row">
-        <label>Descripción *</label>
-        <textarea id="neDesc" placeholder="¿Qué pasó? ¿Qué se trabajó?"></textarea>
+        <label>Descripción pedagógica *</label>
+        <textarea id="neDesc" placeholder="¿Qué estrategia se definió? ¿Qué se observó en el aula? Factual y pedagógico."></textarea>
+        <div id="neDescAviso" style="display:none;background:#fdecea;border-left:3px solid #a34434;padding:7px 10px;border-radius:4px;font-size:11px;color:#7a2a1f;margin-top:6px"></div>
       </div>
       <div class="form-row">
-        <label>Acuerdos (opcional)</label>
-        <textarea id="neAcuerdos" placeholder="Compromisos asumidos, próximos pasos acordados..."></textarea>
+        <label>Acuerdos pedagógicos (opcional)</label>
+        <textarea id="neAcuerdos" placeholder="Qué va a hacer cada docente en el aula, próximos pasos..."></textarea>
       </div>
       <div class="form-grid">
         <div class="form-row">
@@ -1131,6 +1151,19 @@ function abrirModalEntrada(casoId){
       <button class="btn btn-green" onclick="guardarEntrada('${casoId}')">💾 Guardar</button>
     </div></div></div>`;
   document.body.insertAdjacentHTML('beforeend', html);
+  // Detector en vivo de términos sensibles en la descripción
+  const txtDesc = document.getElementById('neDesc');
+  const avisoDesc = document.getElementById('neDescAviso');
+  if(txtDesc && avisoDesc){
+    txtDesc.addEventListener('input', () => {
+      const matches = txtDesc.value.match(TERMINOS_SENSIBLES_SOE);
+      if(matches && matches.length){
+        const uniq = [...new Set(matches.map(m => m.toLowerCase()))].slice(0,5).join(', ');
+        avisoDesc.innerHTML = '⚠ Términos que no van en este canal: <strong>' + uniq + '</strong>. Reformulá en clave pedagógica.';
+        avisoDesc.style.display = 'block';
+      } else { avisoDesc.style.display = 'none'; }
+    });
+  }
 }
 
 async function guardarEntrada(casoId){
@@ -1145,6 +1178,13 @@ async function guardarEntrada(casoId){
   const proxima_fecha = document.getElementById('neProxFecha').value;
   const visible_para_docente = !!(document.getElementById('neVisibleDocente') && document.getElementById('neVisibleDocente').checked);
   if(!tipo || !fecha || !descripcion){ alert('Completá tipo, fecha y descripción.'); return; }
+  // Validación pedagógica: alertar si aparecen términos clínicos/sensibles
+  const textoCompleto = descripcion + ' ' + acuerdos + ' ' + proxima_accion;
+  const matches = textoCompleto.match(TERMINOS_SENSIBLES_SOE);
+  if(matches && matches.length){
+    const uniq = [...new Set(matches.map(m => m.toLowerCase()))].join(', ');
+    if(!confirm('La entrada contiene términos que no corresponden al canal pedagógico (' + uniq + ').\n\n¿Querés guardarla igual? Lo recomendado es reformular en clave pedagógica.')) return;
+  }
   if(visible_para_docente && !confirm('Marcaste esta entrada como autorizada para los docentes involucrados.\n\n¿Está acordado con Dirección que esta información se comparta?')) return;
   try {
     const { error } = await sb.from('casos_soe_entradas').insert({
@@ -1166,41 +1206,10 @@ async function guardarEntrada(casoId){
   } catch(e){ alert('❌ ' + e.message); }
 }
 
-// === ADJUNTOS ===
-async function subirAdjunto(casoId){
-  const caso = casos.find(c => c.id === casoId);
-  if(!puedoEditarCaso(caso)){ alert('⛔ No tenés permiso para subir adjuntos en este caso.'); return; }
-  const input = document.getElementById('fileAdj_' + casoId);
-  const file = input.files[0];
-  if(!file){ alert('Elegí un archivo primero.'); return; }
-  if(file.size > 50*1024*1024){ alert('Archivo muy grande (máx 50 MB).'); return; }
-  const path = `${casoId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
-  try {
-    const { error: upErr } = await sb.storage.from('soe-adjuntos').upload(path, file);
-    if(upErr){ alert('❌ Error subiendo: ' + upErr.message); return; }
-    const { error: insErr } = await sb.from('casos_soe_adjuntos').insert({
-      caso_id: casoId,
-      nombre_archivo: file.name,
-      storage_path: path,
-      tipo_mime: file.type,
-      tamano_bytes: file.size,
-      subido_por: usuarioActual.id
-    });
-    if(insErr){ alert('❌ Error registrando adjunto: ' + insErr.message); return; }
-    document.querySelectorAll('.modal-overlay').forEach(m => m.remove());
-    abrirCaso(casoId);
-  } catch(e){ alert('❌ ' + e.message); }
-}
-
-async function descargarAdjunto(storagePath, nombreArchivo){
-  try {
-    const { data, error } = await sb.storage.from('soe-adjuntos').createSignedUrl(storagePath, 60);
-    if(error){ alert('❌ ' + error.message); return; }
-    const a = document.createElement('a');
-    a.href = data.signedUrl; a.download = nombreArchivo; a.target = '_blank';
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  } catch(e){ alert('❌ ' + e.message); }
-}
+// === ADJUNTOS: eliminado en esta versión ===
+// Esta app no almacena archivos adjuntos. Informes clínicos, estudios y
+// certificados quedan fuera del tablero digital, bajo resguardo del equipo SOE
+// (archivo físico o sistema separado con secreto profesional).
 
 // === CAMBIAR ESTADO/CERRAR/REABRIR ===
 function cambiarEstado(casoId){
@@ -1224,10 +1233,8 @@ function cambiarEstado(casoId){
           </select>
         </div>
       </div>
-      <div class="form-row">
-        <label>Derivado a (opcional)</label>
-        <input type="text" id="ceDerivado" value="${escH(caso.derivado_a||'')}" placeholder="Ej: Psiquiatra, pediatra...">
-      </div>
+      <!-- Campo "derivado a profesional externo" eliminado: no se registran derivaciones clínicas en esta app -->
+      <input type="hidden" id="ceDerivado" value="">
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="this.closest('.modal-overlay').remove()">Cancelar</button>
